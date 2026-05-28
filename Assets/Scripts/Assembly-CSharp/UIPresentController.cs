@@ -1,0 +1,99 @@
+using ACEPlay.Bridge;
+using DG.Tweening;
+using Hung;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.Events;
+
+public class UIPresentController : UIBase<UIGamePlayType>
+{
+    public override UIGamePlayType uiType => UIGamePlayType.Present;
+    [Serializable]
+	public struct PresentInfo
+	{
+		public UIPresent present;
+
+		public int weight;
+
+		[NonSerialized]
+		public int hitsInRow;
+	}
+
+	[SerializeField]
+	private List<PresentInfo> presents;
+
+	private int maxHitsInRow = 2;
+
+	public void TryToShowPresent(int money,float timedelay = 1.5f)
+	{
+		UIIngameController.Instance.HideAll();
+		UnityEvent e = new();
+		e.AddListener(delegate
+		{
+            if (GameManager.instance.inGameTime > 30 && GameManager.instance.currentGameMode == GameManager.GameModes.GamePlay && money > 30)
+            {
+                Show();
+                for (int i = 0; i < presents.Count; i++)
+                {
+                    presents[i].present.gameObject.SetActive(false);
+                }
+				ChoosePresent().present.SetContent(money);
+            }
+            else
+            {
+                UIIngameController.Instance?.ShowUI(UIGamePlayType.GameOver);
+            }
+        });
+		DOVirtual.DelayedCall(timedelay, delegate
+		{
+			if (!PlayerPrefs.HasKey(StaticConstants.AbilityTutorialCompleted))
+				e?.Invoke();
+			else
+				BridgeController.instance.ShowInterstitial("gameover", e);
+        });
+	}
+
+    public PresentInfo ChoosePresent()
+	{
+        List<PresentInfo> list = new List<PresentInfo>();
+		for (int i = 0; i < presents.Count; i++)
+		{
+			if (presents[i].hitsInRow < maxHitsInRow)
+			{
+				list.Add(presents[i]);
+				continue;
+			}
+			PresentInfo value = presents[i];
+			value.hitsInRow = 0;
+			presents[i] = value;
+		}
+		int max = list.Sum((PresentInfo c) => c.weight);
+		int num = UnityEngine.Random.Range(0, max);
+		int num2 = 0;
+		for (int j = 0; j < list.Count; j++)
+		{
+			for (int k = num2; k < list[j].weight + num2; k++)
+			{
+				if (k < num)
+				{
+					continue;
+				}
+				PresentInfo value = list[j];
+				value.hitsInRow++;
+				for (int l = 0; l < presents.Count; l++)
+				{
+					if (presents[l].present.name == list[j].present.name)
+					{
+						presents[l] = value;
+					}
+				}
+				return list[j];
+			}
+			num2 += list[j].weight;
+		}
+		Debug.LogWarning("Something Wrong With Present Weights");
+		return presents.First();
+	}
+}
